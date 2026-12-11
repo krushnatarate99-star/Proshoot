@@ -1,0 +1,1432 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#000000">
+<title>ProShot Web — Manual Camera</title>
+<style>
+  :root{
+    --amber:#ffb000;
+    --amber-dim:rgba(255,176,0,.18);
+    --bg:#000;
+    --panel:#111113;
+    --panel2:#18181b;
+    --line:rgba(255,255,255,.10);
+    --txt:#f2f2f4;
+    --muted:#8a8a92;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,system-ui,sans-serif;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%;margin:0;background:var(--bg);color:var(--txt);font-family:var(--sans);overflow:hidden;overscroll-behavior:none}
+  body{display:flex;flex-direction:column;height:100dvh;user-select:none}
+  button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+  svg{display:block;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+
+  /* ---------- top bar ---------- */
+  #top{display:flex;align-items:center;gap:6px;height:46px;padding:0 6px;background:#000;border-bottom:1px solid var(--line);flex:none;z-index:20}
+  #modes{display:flex;gap:3px;overflow-x:auto;scrollbar-width:none;flex:1;min-width:0}
+  #modes::-webkit-scrollbar{display:none}
+  #modes button{flex:none;font-size:9px;letter-spacing:.6px;font-weight:700;padding:6px 7px;border-radius:5px;color:var(--muted);border:1px solid transparent;white-space:nowrap}
+  #modes button.on{color:#000;background:var(--amber);border-color:var(--amber)}
+  #modes button:not(.on):active{background:#1c1c1f}
+  .topright{display:flex;gap:2px;flex:none}
+  .iconbtn{width:34px;height:34px;display:grid;place-items:center;border-radius:8px;color:#cfcfd4}
+  .iconbtn:active{background:#1c1c1f}
+  .iconbtn.on{color:var(--amber)}
+  .iconbtn svg{width:18px;height:18px}
+
+  /* ---------- stage ---------- */
+  #stage{position:relative;flex:1;min-height:0;display:grid;place-items:center;background:#000;overflow:hidden;touch-action:none}
+  #frame{position:relative;background:#0a0a0b;box-shadow:0 0 0 1px rgba(255,255,255,.06)}
+  #vf{display:block;width:100%;height:100%}
+  #ovl{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+  #grid{position:absolute;inset:0;opacity:0;transition:opacity .15s}
+  #grid.thirds{opacity:1;background-image:
+      linear-gradient(to right,rgba(255,255,255,.22) 1px,transparent 1px),
+      linear-gradient(to bottom,rgba(255,255,255,.22) 1px,transparent 1px);
+    background-size:33.3333% 33.3333%;background-position:-1px -1px}
+  #grid.golden{opacity:1;background-image:
+      linear-gradient(to right,rgba(255,255,255,.20) 1px,transparent 1px),
+      linear-gradient(to bottom,rgba(255,255,255,.20) 1px,transparent 1px);
+    background-size:38.2% 38.2%;background-position:-1px -1px}
+
+  #hist{position:absolute;top:8px;right:8px;width:132px;height:66px;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.14);border-radius:4px;padding:3px}
+  #hist.off{display:none}
+  #hudbadges{position:absolute;top:8px;left:8px;display:flex;flex-direction:column;gap:4px;align-items:flex-start}
+  .badge{font:600 8.5px/1 var(--mono);letter-spacing:.7px;padding:4px 6px;border-radius:3px;background:rgba(0,0,0,.6);border:1px solid rgba(255,255,255,.16);color:#e8e8ea}
+  .badge b{color:var(--amber);font-weight:700}
+  .badge.sim b{color:#7fd0ff}
+
+  #level{position:absolute;left:50%;top:50%;width:130px;height:1px;background:rgba(255,255,255,.35);transform:translate(-50%,-50%);opacity:0;transition:opacity .2s}
+  #level.on{opacity:1}
+  #level.lock{background:var(--amber);box-shadow:0 0 6px rgba(255,176,0,.8)}
+  #level:before,#level:after{content:"";position:absolute;top:-3px;width:1px;height:7px;background:inherit}
+  #level:before{left:0}#level:after{right:0}
+
+  #focusRing{position:absolute;width:74px;height:74px;margin:-37px 0 0 -37px;border:1.5px solid var(--amber);border-radius:3px;opacity:0;transition:opacity .18s;box-shadow:0 0 0 1px rgba(0,0,0,.35) inset}
+  #focusRing.on{opacity:1}
+  #focusRing:after{content:"";position:absolute;inset:50% auto auto 50%;width:8px;height:8px;margin:-4px 0 0 -4px;border:1px solid var(--amber);border-radius:50%}
+
+  #countdown{position:absolute;inset:0;display:grid;place-items:center;font:700 84px/1 var(--mono);color:#fff;text-shadow:0 4px 24px rgba(0,0,0,.7);opacity:0;transition:opacity .12s}
+  #countdown.on{opacity:1}
+
+  #recBadge{position:absolute;top:10px;left:50%;transform:translateX(-50%);display:none;align-items:center;gap:6px;background:rgba(0,0,0,.65);border:1px solid rgba(255,60,60,.5);border-radius:999px;padding:5px 10px;font:600 11px var(--mono);color:#fff}
+  #recBadge.on{display:flex}
+  #recBadge i{width:8px;height:8px;border-radius:50%;background:#ff3b30;animation:blink 1s steps(2,end) infinite}
+  @keyframes blink{50%{opacity:.15}}
+
+  #flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
+  #flash.go{animation:fl .22s ease-out}
+  @keyframes fl{0%{opacity:.85}100%{opacity:0}}
+
+  #err{position:fixed;inset:0;z-index:70;display:none;place-items:center;padding:20px;background:#08080a;overflow:auto;pointer-events:auto}
+  #err.on{display:grid}
+  #err .box{max-width:390px;width:100%;text-align:left}
+  #err h2{font-size:15px;margin:0 0 8px;color:var(--amber);letter-spacing:.4px}
+  #err p{font-size:12.5px;line-height:1.55;color:#b9b9c0;margin:0 0 10px}
+  #err code{font:11px/1.5 var(--mono);background:#1a1a1e;padding:2px 5px;border-radius:3px;color:#ddd;word-break:break-all}
+  #err ol{margin:0 0 16px;padding-left:18px;font-size:12.5px;line-height:1.6;color:#c9c9d0}
+  #err ol li{margin-bottom:7px}
+  .errbtns{display:flex;gap:8px;margin:4px 0 10px}
+  .ebtn{flex:1;padding:11px 12px;border-radius:8px;border:1px solid var(--line);font-size:12.5px;font-weight:600;color:#e8e8ea;background:#17171a}
+  .ebtn.primary{background:var(--amber);color:#000;border-color:var(--amber)}
+  .errnote{font-size:10.5px;color:#6d6d76;margin:0}
+
+  /* ---------- tray ---------- */
+  #tray{flex:none;background:var(--panel);border-top:1px solid var(--line);display:none;padding:10px 14px 12px}
+  #tray.open{display:block}
+  .trayhead{display:flex;align-items:center;gap:10px;margin-bottom:9px}
+  .trayhead .nm{font:700 10px/1 var(--sans);letter-spacing:1.4px;color:var(--muted)}
+  .trayhead .val{font:700 17px/1 var(--mono);color:var(--amber);flex:1}
+  .autobtn{font:700 9px/1 var(--sans);letter-spacing:1px;padding:6px 9px;border-radius:4px;border:1px solid var(--line);color:var(--muted)}
+  .autobtn.on{background:var(--amber-dim);border-color:var(--amber);color:var(--amber)}
+  input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:26px;background:transparent;margin:0;display:block}
+  input[type=range]::-webkit-slider-runnable-track{height:3px;background:linear-gradient(to right,var(--amber) var(--fill,0%),#2c2c31 var(--fill,0%));border-radius:2px}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;margin-top:-7.5px;border-radius:50%;background:#fff;border:2px solid var(--amber);box-shadow:0 2px 6px rgba(0,0,0,.6)}
+  input[type=range]::-moz-range-track{height:3px;background:#2c2c31;border-radius:2px}
+  input[type=range]::-moz-range-progress{height:3px;background:var(--amber);border-radius:2px}
+  input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:#fff;border:2px solid var(--amber)}
+  .scale{display:flex;justify-content:space-between;font:9px var(--mono);color:#5c5c66;margin-top:2px}
+
+  /* ---------- bottom ---------- */
+  #bottom{flex:none;background:#000;border-top:1px solid var(--line);padding:8px 10px calc(10px + env(safe-area-inset-bottom))}
+  #chips{display:flex;gap:5px;overflow-x:auto;scrollbar-width:none;padding-bottom:8px}
+  #chips::-webkit-scrollbar{display:none}
+  .chip{flex:none;display:flex;flex-direction:column;gap:3px;align-items:flex-start;padding:5px 8px;border-radius:5px;border:1px solid var(--line);background:var(--panel2);min-width:54px}
+  .chip .k{font:700 8px/1 var(--sans);letter-spacing:1px;color:var(--muted)}
+  .chip .v{font:700 11px/1 var(--mono);color:#fff}
+  .chip.on{border-color:var(--amber);background:var(--amber-dim)}
+  .chip.on .v{color:var(--amber)}
+  .chip.auto .v{color:#9a9aa4}
+  .chip .hwdot{display:none}
+  #mainbar{display:flex;align-items:center;justify-content:space-between;gap:12px;height:74px}
+  #galleryBtn{width:46px;height:46px;border-radius:8px;border:1px solid var(--line);background:#151517;display:grid;place-items:center;overflow:hidden;position:relative;color:#6d6d76}
+  #galleryBtn img{width:100%;height:100%;object-fit:cover;display:none}
+  #galleryBtn img.on{display:block}
+  #galleryBtn .cnt{position:absolute;bottom:-1px;right:-1px;background:var(--amber);color:#000;font:700 8px var(--mono);padding:1px 3px;border-radius:3px;display:none}
+  #galleryBtn .cnt.on{display:block}
+  #shutter{width:70px;height:70px;border-radius:50%;border:3px solid #fff;display:grid;place-items:center;background:transparent;transition:transform .08s}
+  #shutter:active{transform:scale(.94)}
+  #shutter i{display:block;width:56px;height:56px;border-radius:50%;background:#fff;transition:all .18s}
+  #shutter.rec i{border-radius:6px;width:28px;height:28px;background:#ff3b30}
+  #shutter.rec{border-color:#ff3b30}
+  #flipBtn{width:46px;height:46px;display:grid;place-items:center;border-radius:8px;border:1px solid var(--line);background:#151517;color:#cfcfd4}
+  #flipBtn svg{width:22px;height:22px}
+  #stamp{text-align:center;font:8.5px var(--mono);color:#3c3c44;letter-spacing:.6px;margin-top:2px}
+
+  /* ---------- sheet ---------- */
+  #sheet{position:fixed;inset:0;background:rgba(0,0,0,.6);backdrop-filter:blur(3px);display:none;z-index:60;align-items:flex-end}
+  #sheet.open{display:flex}
+  #sheet .panel{width:100%;max-height:82dvh;overflow:auto;background:#0e0e10;border-top:1px solid var(--line);border-radius:14px 14px 0 0;padding:14px 16px calc(20px + env(safe-area-inset-bottom))}
+  #sheet h3{margin:2px 0 14px;font:700 11px/1 var(--sans);letter-spacing:1.6px;color:var(--muted);display:flex;justify-content:space-between;align-items:center}
+  .row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 0;border-bottom:1px solid rgba(255,255,255,.055);font-size:13px}
+  .row:last-of-type{border-bottom:0}
+  .row .lbl{color:#d8d8de}
+  .row .sub{display:block;font-size:10.5px;color:#6d6d76;margin-top:2px;line-height:1.35}
+  .seg{display:flex;gap:4px;flex:none}
+  .seg button{font:700 10px/1 var(--mono);padding:7px 9px;border-radius:5px;border:1px solid var(--line);color:var(--muted);background:#151517}
+  .seg button.on{background:var(--amber);color:#000;border-color:var(--amber)}
+  .sw{width:44px;height:25px;border-radius:999px;background:#2a2a30;position:relative;flex:none;transition:background .15s}
+  .sw:after{content:"";position:absolute;top:3px;left:3px;width:19px;height:19px;border-radius:50%;background:#fff;transition:transform .15s}
+  .sw.on{background:var(--amber)}
+  .sw.on:after{transform:translateX(19px)}
+  select{background:#151517;border:1px solid var(--line);color:#e6e6ea;font:12px var(--sans);padding:7px 8px;border-radius:6px;max-width:170px}
+  .ver{text-align:center;font:10px var(--mono);color:#4a4a54;margin-top:14px}
+
+  /* ---------- lightbox ---------- */
+  #lightbox{position:fixed;inset:0;background:#000;display:none;z-index:80;flex-direction:column}
+  #lightbox.open{display:flex}
+  #lightbox .lb-top{display:flex;justify-content:space-between;align-items:center;padding:10px 12px;font:11px var(--mono);color:var(--muted)}
+  #lightbox .lb-body{flex:1;min-height:0;display:grid;place-items:center;padding:0 10px}
+  #lightbox img,#lightbox video{max-width:100%;max-height:100%;object-fit:contain}
+  #lightbox .lb-actions{display:flex;gap:10px;justify-content:center;padding:14px 12px calc(18px + env(safe-area-inset-bottom))}
+  .act{display:flex;align-items:center;gap:7px;padding:10px 14px;border-radius:8px;border:1px solid var(--line);font-size:12px;color:#e6e6ea;text-decoration:none}
+  .act.primary{background:var(--amber);color:#000;border-color:var(--amber);font-weight:700}
+  .act.danger{color:#ff6b60;border-color:rgba(255,107,96,.35)}
+  .act svg{width:15px;height:15px}
+
+  #toast{position:fixed;left:50%;top:54px;transform:translate(-50%,-8px);background:#1d1d22;border:1px solid var(--line);color:#eee;font-size:12px;padding:9px 14px;border-radius:8px;opacity:0;transition:all .2s;pointer-events:none;z-index:90;max-width:80vw;text-align:center;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+  #toast.on{opacity:1;transform:translate(-50%,0)}
+
+  @media (min-width:820px){
+    body{max-width:100%;}
+    #stage{padding:0}
+    #frame{max-height:100%}
+    #modes button{font-size:11px;padding:8px 14px}
+  }
+</style>
+</head>
+<body>
+
+<header id="top">
+  <div id="modes">
+    <button data-mode="photo" class="on">PHOTO</button>
+    <button data-mode="video">VIDEO</button>
+    <button data-mode="timer">TIMER</button>
+    <button data-mode="burst">BURST</button>
+    <button data-mode="bracket">AEB</button>
+  </div>
+  <div class="topright">
+    <button class="iconbtn" id="btnTorch" title="Torch (L)">
+      <svg viewBox="0 0 24 24"><path d="M13 2 4.5 13.5H11l-1 8.5L19.5 10H13z"/></svg>
+    </button>
+    <button class="iconbtn" id="btnGrid" title="Grid (G)">
+      <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/></svg>
+    </button>
+    <button class="iconbtn" id="btnSettings" title="Settings">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.6 1.6 0 0 0 .32 1.77l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.6 1.6 0 0 0-1.77-.32 1.6 1.6 0 0 0-1 1.46V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.46 1.6 1.6 0 0 0-1.77.32l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.6 1.6 0 0 0 4.6 15a1.6 1.6 0 0 0-1.46-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.46-1 1.6 1.6 0 0 0-.32-1.77l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.6 1.6 0 0 0 9 4.6a1.6 1.6 0 0 0 1-1.46V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.46 1.6 1.6 0 0 0 1.77-.32l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.6 1.6 0 0 0 19.4 9v0a1.6 1.6 0 0 0 1.46 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"/></svg>
+    </button>
+  </div>
+</header>
+
+<section id="stage">
+  <div id="frame">
+    <canvas id="vf"></canvas>
+    <div id="ovl">
+      <div id="grid" class="thirds"></div>
+      <canvas id="hist" width="264" height="132"></canvas>
+      <div id="hudbadges"></div>
+      <div id="level"></div>
+      <div id="focusRing"></div>
+      <div id="countdown"></div>
+      <div id="recBadge"><i></i><span>00:00</span></div>
+      <div id="flash"></div>
+      <div id="err">
+        <div class="box">
+          <h2 id="errTitle">Camera not available</h2>
+          <p id="errMsg">No camera stream.</p>
+          <ol id="errSteps"></ol>
+          <div class="errbtns">
+            <button class="ebtn primary" id="errRetry">Try again</button>
+            <button class="ebtn" id="errReload">Reload page</button>
+          </div>
+          <p class="errnote">The browser asks for the camera once per page load, and only on a secure page (https:// or http://localhost).</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div id="tray">
+  <div class="trayhead">
+    <span class="nm" id="trayName">ISO</span>
+    <span class="val" id="trayVal">AUTO</span>
+    <button class="autobtn" id="trayAuto">AUTO</button>
+  </div>
+  <input type="range" id="trayRange" min="0" max="10" step="1" value="0">
+  <div class="scale"><span id="scaleA"></span><span id="scaleB"></span></div>
+</div>
+
+<footer id="bottom">
+  <div id="chips">
+    <button class="chip" data-p="iso"><span class="k">ISO</span><span class="v" id="v-iso">AUTO</span></button>
+    <button class="chip" data-p="shutter"><span class="k">SHUTTER</span><span class="v" id="v-shutter">AUTO</span></button>
+    <button class="chip" data-p="wb"><span class="k">WB</span><span class="v" id="v-wb">AUTO</span></button>
+    <button class="chip" data-p="focus"><span class="k">FOCUS</span><span class="v" id="v-focus">AUTO</span></button>
+    <button class="chip" data-p="ev"><span class="k">EV</span><span class="v" id="v-ev">0.0</span></button>
+    <button class="chip" data-p="zoom"><span class="k">ZOOM</span><span class="v" id="v-zoom">1.0x</span></button>
+  </div>
+  <div id="mainbar">
+    <button id="galleryBtn" title="Gallery (G)">
+      <svg viewBox="0 0 24 24" width="20" height="20"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="M21 16l-5-5-6 6"/></svg>
+      <img id="thumb" alt="">
+      <span class="cnt" id="shotCount">0</span>
+    </button>
+    <button id="shutter" title="Shutter (Space)"><i></i></button>
+    <button id="flipBtn" title="Flip camera (C)">
+      <svg viewBox="0 0 24 24"><path d="M3 7h4l1.5-2h7L17 7h4v13H3z"/><path d="M9.5 13.5a3 3 0 1 0 5-2.2"/><path d="M14.5 9v2.5H12"/></svg>
+    </button>
+  </div>
+  <div id="stamp">ProShot Web v1.3 · build 2026-12-11d</div>
+</footer>
+
+<div id="sheet">
+  <div class="panel">
+    <h3>SETTINGS <button class="iconbtn" id="sheetClose"><svg viewBox="0 0 24 24" width="18" height="18"><path d="M6 6l12 12M18 6L6 18"/></svg></button></h3>
+
+    <div class="row"><span class="lbl">Camera<small class="sub" id="camInfo">—</small></span>
+      <select id="camSelect"></select></div>
+
+    <div class="row"><span class="lbl">Camera permission<small class="sub" id="permState">—</small></span>
+      <button class="ebtn" id="btnPermHelp" style="flex:none;padding:8px 12px">Show help</button></div>
+
+    <div class="row"><span class="lbl">Aspect ratio</span>
+      <div class="seg" data-seg="aspect"><button data-v="4:3" class="on">4:3</button><button data-v="16:9">16:9</button><button data-v="1:1">1:1</button></div></div>
+
+    <div class="row"><span class="lbl">Grid</span>
+      <div class="seg" data-seg="grid"><button data-v="off">OFF</button><button data-v="thirds" class="on">3×3</button><button data-v="golden">GOLDEN</button></div></div>
+
+    <div class="row"><span class="lbl">Histogram</span><button class="sw on" data-sw="hist"></button></div>
+    <div class="row"><span class="lbl">Mirror front camera</span><button class="sw on" data-sw="mirror"></button></div>
+    <div class="row"><span class="lbl">Timestamp watermark</span><button class="sw" data-sw="timestamp"></button></div>
+    <div class="row"><span class="lbl">Horizon level<small class="sub">Uses the device tilt sensor</small></span><button class="sw" data-sw="level"></button></div>
+    <div class="row"><span class="lbl">Record audio<small class="sub">Adds the microphone to video</small></span><button class="sw" data-sw="audio"></button></div>
+
+    <div class="row"><span class="lbl">JPEG quality<small class="sub" id="qInfo">92%</small></span>
+      <input type="range" id="qRange" min="0.5" max="1" step="0.01" value="0.92" style="max-width:150px"></div>
+
+    <div class="row"><span class="lbl">Hardware support<small class="sub" id="hwInfo">—</small></span></div>
+
+    <div class="ver">ProShot Web v1.3 · build 2026-12-11d</div>
+  </div>
+</div>
+
+<div id="lightbox">
+  <div class="lb-top">
+    <span id="lbMeta">—</span>
+    <button class="iconbtn" id="lbClose"><svg viewBox="0 0 24 24" width="18" height="18"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </div>
+  <div class="lb-body" id="lbBody"></div>
+  <div class="lb-actions">
+    <a class="act primary" id="lbSave" download>
+      <svg viewBox="0 0 24 24"><path d="M12 3v12M7 11l5 5 5-5M4 21h16"/></svg>Save</a>
+    <button class="act danger" id="lbDelete">
+      <svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>Delete</button>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+(function(){
+'use strict';
+
+/* ============================================================
+   ProShot Web — manual camera for the browser
+   Everything is one file. No dependencies, no network calls.
+   ============================================================ */
+
+const $  = (s, r=document) => r.querySelector(s);
+const $$ = (s, r=document) => Array.from(r.querySelectorAll(s));
+const clamp = (v,a,b) => Math.min(b, Math.max(a, v));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+const ISO_STEPS = [25,50,64,80,100,125,160,200,250,320,400,500,640,800,1000,1250,1600,2000,2500,3200,4000,5000,6400];
+const SHUTTER_STEPS = [1/8000,1/4000,1/2000,1/1000,1/500,1/250,1/125,1/60,1/30,1/15,1/8,1/4,1/2,1,2,4];
+
+const fmtShutter = s => s >= 1 ? s + '"' : '1/' + Math.round(1/s);
+const fmtEv = v => (v > 0 ? '+' : '') + v.toFixed(1);
+const fmtWb = k => k + 'K';
+const aspectValue = a => a === '16:9' ? 16/9 : a === '1:1' ? 1 : 4/3;
+
+const state = {
+  stream: null, track: null, video: null,
+  facing: 'environment', mirror: true,
+  aspect: '4:3', grid: 'thirds', hist: true, timestamp: false, quality: 0.92,
+  mode: 'photo', timer: 3, audio: false,
+  recording: false, recorder: null, recChunks: [], recCanvas: null, recCtx: null, recCrop: null, recT0: 0, recTimer: null,
+  iso: 100, isoAuto: true, shutter: 1/60, shutterAuto: true,
+  wb: 5500, wbAuto: true, focus: 0.5, focusAuto: true,
+  ev: 0, zoom: 1, torch: false,
+  caps: {}, hw: { iso:false, shutter:false, ev:false, focus:false, zoom:false, torch:false, wb:false },
+  shots: [], open: null, busy: false, lastDraw: 0,
+  contrast: 1.04, sat: 1.06
+};
+
+const PARAMS = {
+  iso:     { name:'ISO',     steps: ISO_STEPS,     auto: true,  hwKey:'iso' },
+  shutter: { name:'SHUTTER', steps: SHUTTER_STEPS, auto: true,  hwKey:'shutter', fmt: fmtShutter },
+  wb:      { name:'WHITE BALANCE', min:2000, max:9000, step:100, auto:true, hwKey:'wb', fmt: fmtWb },
+  focus:   { name:'FOCUS',   min:0, max:1, step:0.01, auto:true, hwKey:'focus', fmt: v => v >= 0.999 ? '∞' : v.toFixed(2) },
+  ev:      { name:'EXPOSURE COMP', min:-4, max:4, step:0.1, auto:false, hwKey:'ev', fmt: fmtEv },
+  zoom:    { name:'ZOOM',    min:1, max:8, step:0.1, auto:false, hwKey:'zoom', fmt: v => v.toFixed(1) + 'x' }
+};
+
+/* ---------------- camera ---------------- */
+
+/* ---- permission help ---- */
+const UA = navigator.userAgent || '';
+const PLAT = {
+  ios: /iPad|iPhone|iPod/.test(UA) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1),
+  android: /Android/.test(UA),
+  firefox: /Firefox|FxiOS/.test(UA),
+  edge: /Edg\//.test(UA),
+  safari: /Safari/.test(UA) && !/Chrome|Chromium|Edg\/|FxiOS|Android/.test(UA)
+};
+
+function resetSteps(){
+  if (PLAT.ios) return 'iPhone/iPad: open the <b>Settings</b> app → <b>Safari</b> → <b>Camera</b> → <b>Ask</b> or <b>Allow</b>, then reload this page.';
+  if (PLAT.android) return 'Android Chrome: tap the padlock in the address bar → <b>Permissions</b> → <b>Camera</b> → <b>Allow</b>, then reload.';
+  if (PLAT.firefox) return 'Firefox: click the padlock → <b>Permissions</b> → untick “Block” for the camera, then reload.';
+  if (PLAT.safari) return 'Safari: menu <b>Safari → Settings for This Website</b> → <b>Camera</b> → <b>Allow</b>, then reload.';
+  return 'Chrome/Edge: click the padlock (or the icon left of the address) → <b>Site settings</b> → <b>Camera</b> → <b>Allow</b>, then reload.';
+}
+
+function stepsFor(kind){
+  const S = [];
+  const here = location.protocol + '//' + location.host + location.pathname;
+  if (kind === 'file'){
+    S.push('You opened the file directly (<code>file://</code>). Browsers never allow the camera there.');
+    S.push('Open a terminal in the folder that holds <code>index.html</code> and run <code>python3 -m http.server 8000</code> — or double-click <code>start.sh</code> / <code>start.bat</code>.');
+    S.push('In this browser go to <code>http://localhost:8000</code> and press <b>Allow</b> when it asks for the camera.');
+  } else if (kind === 'insecure'){
+    if (location.protocol === 'https:'){
+      S.push('The address is <code>https://</code>, but the browser has put this page in a restricted (sandboxed) context, so it will not offer the camera. File-sharing and preview hosts do this on purpose — uploaded pages get no camera, microphone or storage.');
+      S.push('No setting on your phone changes this. The same file has to be served as a normal page.');
+      S.push('Easiest from a phone: <b>github.com</b> → new public repository → <b>Add file → Upload files</b> → pick <code>index.html</code> → Commit → <b>Settings → Pages</b> → Deploy from a branch → <b>main</b> / <b>(root)</b> → Save. After a minute your link is <code>https://your-name.github.io/repo/</code>.');
+      S.push('<b>app.netlify.com/drop</b> is a quicker alternative if your phone lets you pick the file there.');
+      S.push('Open the new link in Chrome and press <b>Allow</b>.');
+    } else {
+      S.push('This page is <code>' + here + '</code>. The browser only gives the camera to <code>https://</code> or <code>http://localhost</code> pages, so it blocked it without asking.');
+      S.push('Open the app on the machine that runs the server as <code>http://localhost:8000</code>, not as an IP address.');
+      S.push('For a phone: put the file on any HTTPS host (GitHub Pages, Netlify) — an <code>http://192.168…</code> address will never get the camera.');
+    }
+  } else if (kind === 'denied'){
+    S.push('The camera is blocked for this site, so the browser will not ask again until you change it.');
+    S.push(resetSteps());
+    S.push('Or open <code>chrome://settings/content/camera</code> (Firefox: Settings → Privacy → Permissions → Camera) and remove this site from the blocked list.');
+    S.push('Reload the page, then press <b>Allow</b> on the browser prompt.');
+  } else if (kind === 'busy'){
+    S.push('Another app or tab is holding the camera — a video call, another camera tab, or a camera app.');
+    S.push('Close them all (on many phones only one app can use the camera at a time), then press <b>Try again</b>.');
+  } else if (kind === 'missing'){
+    S.push('The browser reports no camera on this device.');
+    S.push('Check that a webcam is plugged in and switched on — laptop privacy shutters and hardware switches are a common cause.');
+    S.push('Windows: <b>Settings → Privacy &amp; security → Camera</b> → turn on “Let desktop apps access your camera”.');
+  } else if (kind === 'policy'){
+    S.push('This page is not allowed to ask for the camera: the site, or the app that opened it, blocks it with a <code>Permissions-Policy</code> rule. The browser never gets the chance to show an Allow prompt.');
+    S.push('If you opened this inside another app (a chat app viewer, a file preview, a custom tab), tap the <b>⋮</b> menu at the top right → <b>Open in Chrome</b>, or copy the address and paste it into Chrome.');
+    S.push('If it still says blocked in the full browser, this host forbids the camera for its pages. Put the folder on another HTTPS host (GitHub Pages, Netlify, Vercel) or run it on your own computer with <code>start.sh</code> / <code>start.bat</code>.');
+    S.push('Then press <b>Allow</b> on the browser prompt.');
+  } else if (kind === 'help'){
+    S.push('This page is <code>' + here + '</code>. The camera only works on <code>https://</code> or <code>http://localhost</code>.');
+    S.push('Press <b>Allow</b> when the browser asks. It asks once per page load — if you reload, it may not ask again.');
+    S.push(resetSteps());
+  } else {
+    S.push('Press <b>Try again</b>. If it keeps failing, reload the page.');
+  }
+  return S;
+}
+
+const ERR_TITLES = {
+  file: 'Camera needs a local server',
+  insecure: 'Camera needs a secure page',
+  denied: 'Camera permission blocked',
+  busy: 'Camera is busy',
+  missing: 'No camera found',
+  help: 'How to allow the camera',
+  policy: 'This page cannot use the camera',
+  other: 'Camera not available'
+};
+
+/* the site (or the app hosting this page) can forbid the camera outright,
+   in which case the browser never even shows a prompt */
+function policyBlocksCamera(){
+  try {
+    const fp = document.permissionsPolicy || document.featurePolicy;
+    if (fp && typeof fp.allowsFeature === 'function') return !fp.allowsFeature('camera');
+  } catch (e) {}
+  return false;
+}
+
+function errKind(e){
+  const n = e && e.name;
+  if (n === 'NotAllowedError' || n === 'PermissionDeniedError') return policyBlocksCamera() ? 'policy' : 'denied';
+  if (n === 'NotReadableError' || n === 'TrackStartError' || n === 'AbortError') return 'busy';
+  if (n === 'NotFoundError' || n === 'DevicesNotFoundError') return 'missing';
+  if (n === 'SecurityError') return location.protocol === 'file:' ? 'file' : 'insecure';
+  if (n === 'NotSupportedError') return policyBlocksCamera() ? 'policy' : 'denied';
+  return 'other';
+}
+
+function errDetail(kind, e){
+  if (kind === 'denied') return 'The browser refused the camera for this page.';
+  if (kind === 'busy') return 'The camera is already being used by another app or tab.';
+  if (kind === 'missing') return 'No camera device was reported by the browser.';
+  if (kind === 'file') return 'Opened from a file path, where the camera is never allowed.';
+  if (kind === 'insecure') return location.protocol === 'https:'
+    ? 'This host serves the page in a restricted context, so the camera is not offered.'
+    : 'The page is not on a secure origin.';
+  if (kind === 'policy') return 'The page is forbidden from requesting the camera.';
+  return (e && e.message) ? e.message : '';
+}
+
+function showErr(kind, detail){
+  state.lastErr = kind || 'other';
+  let title = ERR_TITLES[state.lastErr] || ERR_TITLES.other;
+  if (state.lastErr === 'insecure' && location.protocol === 'https:') title = 'This host blocks the camera';
+  $('#errTitle').textContent = title;
+  $('#errMsg').textContent = detail || '';
+  $('#errSteps').innerHTML = stepsFor(state.lastErr).map(s => '<li>' + s + '</li>').join('');
+  $('#err').classList.add('on');
+}
+
+function hideErr(){ $('#err').classList.remove('on'); }
+
+async function updatePermState(){
+  let s = 'unknown';
+  try {
+    if (navigator.permissions && navigator.permissions.query){
+      const st = await navigator.permissions.query({ name: 'camera' });
+      s = st.state;
+      st.onchange = () => updatePermState();
+    }
+  } catch (e) {}
+  const el = $('#permState');
+  if (el) el.textContent = s === 'granted' ? 'Allowed' : s === 'denied' ? 'Blocked — tap Show help' : s === 'prompt' ? 'Not asked yet' : '—';
+}
+
+async function startCamera(facing, deviceId){
+  facing = facing || state.facing;
+  stopStream();
+  hideErr();
+
+  if (location.protocol === 'file:'){
+    showErr('file', errDetail('file'));
+    return;
+  }
+  if (!window.isSecureContext){
+    showErr('insecure', errDetail('insecure'));
+    return;
+  }
+  if (policyBlocksCamera()){
+    showErr('policy', errDetail('policy'));
+    return;
+  }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+    showErr('other', 'This browser does not expose a camera API (navigator.mediaDevices is missing).');
+    return;
+  }
+
+  const video = {};
+  video.audio = false;
+  if (deviceId) {
+    video.video = { deviceId: { exact: deviceId }, width:{ideal:3840}, height:{ideal:2160} };
+  } else if (facing === 'environment') {
+    video.video = { facingMode: { ideal:'environment' }, width:{ideal:3840}, height:{ideal:2160} };
+  } else {
+    video.video = { facingMode: { ideal:'user' }, width:{ideal:1920}, height:{ideal:1080} };
+  }
+
+  try {
+    state.stream = await navigator.mediaDevices.getUserMedia({ video: video.video, audio: false });
+  } catch (e) {
+    const name = e && e.name ? e.name : 'Error';
+    if (name === 'OverconstrainedError') {
+      try {
+        state.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing }, audio:false });
+      } catch (e2) {
+        const k2 = errKind(e2);
+        showErr(k2, errDetail(k2, e2));
+        return;
+      }
+    } else {
+      const k = errKind(e);
+      showErr(k, errDetail(k, e));
+      return;
+    }
+  }
+
+  updatePermState();
+
+  state.video.srcObject = state.stream;
+  try { await state.video.play(); } catch(e) {}
+  state.track = state.stream.getVideoTracks()[0];
+  state.facing = facing;
+
+  try { state.caps = state.track.getCapabilities ? state.track.getCapabilities() : {}; }
+  catch (e) { state.caps = {}; }
+
+  state.hw = {
+    iso:     !!state.caps.iso,
+    shutter: !!state.caps.exposureTime,
+    ev:      !!state.caps.exposureCompensation,
+    focus:   !!state.caps.focusDistance,
+    zoom:    !!state.caps.zoom,
+    torch:   !!state.caps.torch,
+    wb:      !!state.caps.colorTemperature
+  };
+
+  if (state.caps.zoom && state.caps.zoom.max) {
+    PARAMS.zoom.max = Math.max(1, Math.min(10, state.caps.zoom.max));
+    state.zoom = clamp(state.zoom, 1, PARAMS.zoom.max);
+  } else {
+    PARAMS.zoom.max = 8;
+  }
+
+  state.track.addEventListener('ended', () => showErr('other', 'The camera stream stopped.'));
+  if (state.mode === 'video' && state.stream) {} // no-op, keeps mode
+
+  refreshHardwareUI();
+  await applyAll();
+  layout();
+  updateChips();
+  if (state.open) openTray(state.open, true);
+  await listDevices();
+}
+
+function stopStream(){
+  if (state.recorder && state.recording) stopRecording();
+  if (state.stream) {
+    state.stream.getTracks().forEach(t => { try { t.stop(); } catch(e){} });
+  }
+  state.stream = null; state.track = null;
+  if (state.video) state.video.srcObject = null;
+}
+
+async function listDevices(){
+  try {
+    const all = await navigator.mediaDevices.enumerateDevices();
+    const cams = all.filter(d => d.kind === 'videoinput');
+    const sel = $('#camSelect');
+    sel.innerHTML = '';
+    cams.forEach((d, i) => {
+      const o = document.createElement('option');
+      o.value = d.deviceId;
+      o.textContent = d.label || ('Camera ' + (i+1));
+      sel.appendChild(o);
+    });
+    if (state.track) {
+      const id = state.track.getSettings().deviceId;
+      if (id) sel.value = id;
+    }
+    const s = state.track ? state.track.getSettings() : {};
+    $('#camInfo').textContent = (s.width && s.height) ? (s.width + ' × ' + s.height) : '—';
+  } catch(e) {}
+}
+
+/* ---------------- hardware constraints ---------------- */
+
+async function tryConstraint(obj){
+  if (!state.track) return false;
+  try { await state.track.applyConstraints({ advanced: [obj] }); return true; }
+  catch (e) { return false; }
+}
+
+async function applyAll(){
+  if (!state.track) return;
+  if (state.hw.ev)     state.hw.ev     = await tryConstraint({ exposureCompensation: state.ev });
+  if (state.hw.zoom)   state.hw.zoom   = await tryConstraint({ zoom: state.zoom });
+  if (state.hw.torch)  state.hw.torch  = await tryConstraint({ torch: state.torch });
+  if (state.hw.iso && !state.isoAuto)          state.hw.iso     = await tryConstraint({ iso: state.iso });
+  if (state.hw.shutter && !state.shutterAuto)  state.hw.shutter = await tryConstraint({ exposureTime: state.shutter });
+  if (state.hw.focus && !state.focusAuto)      state.hw.focus   = await tryConstraint({ focusDistance: state.focus });
+  if (state.hw.wb && !state.wbAuto)            state.hw.wb      = await tryConstraint({ colorTemperature: state.wb });
+  refreshHardwareUI();
+}
+
+let applyTimer = null;
+function applySoon(){
+  clearTimeout(applyTimer);
+  applyTimer = setTimeout(() => { applyAll(); }, 90);
+}
+
+/* hand a parameter back to the camera's own auto logic */
+async function resetHardware(key){
+  if (!state.track) return;
+  const map = {
+    iso:     { exposureMode: 'continuous' },
+    shutter: { exposureMode: 'continuous' },
+    wb:      { whiteBalanceMode: 'continuous' },
+    focus:   { focusMode: 'continuous' }
+  };
+  const c = map[key];
+  if (!c) return;
+  try { await state.track.applyConstraints({ advanced: [c] }); } catch (e) {}
+}
+
+function refreshHardwareUI(){
+  $('#btnTorch').classList.toggle('on', state.torch && state.hw.torch);
+  $('#btnTorch').style.opacity = state.hw.torch ? '1' : '.35';
+  const keys = ['iso','shutter','wb','focus'];
+  const badge = keys.map(k => {
+    const hw = state.hw[k];
+    return k.toUpperCase() + ':' + (hw ? 'HW' : 'SIM');
+  }).join(' · ');
+  $('#hwInfo').textContent = badge;
+  const anySim = keys.some(k => !state.hw[k]);
+  const el = $('#hudbadges');
+  el.innerHTML =
+    '<span class="badge">' + (state.mode === 'video' ? 'VIDEO' : 'PHOTO') + ' <b>' + state.aspect + '</b></span>' +
+    (anySim ? '<span class="badge sim">MANUAL <b>SIM</b></span>' : '<span class="badge">MANUAL <b>HW</b></span>');
+}
+
+/* ---------------- rendering ---------------- */
+
+const vf = $('#vf');
+const vctx = vf.getContext('2d');
+const sample = document.createElement('canvas');
+sample.width = 160; sample.height = 90;
+const sctx = sample.getContext('2d', { willReadFrequently: true });
+
+function cropRect(vw, vh, a){
+  let sw = vw, sh = vw / a;
+  if (sh > vh) { sh = vh; sw = vh * a; }
+  return { sx: (vw - sw) / 2, sy: (vh - sh) / 2, sw: sw, sh: sh };
+}
+
+function exposureGain(){
+  let g = 1;
+  if (!state.hw.ev) g *= Math.pow(2, state.ev);
+  if (!state.hw.iso && !state.isoAuto) g *= state.iso / 100;
+  if (!state.hw.shutter && !state.shutterAuto) g *= (1/60) / state.shutter;
+  return clamp(g, 0.08, 6);
+}
+
+function wbTint(){
+  const d = clamp((state.wb - 5500) / 3500, -1, 1);   // + = warmer
+  if (state.wbAuto) return { r:0, g:0, b:0, a:0 };
+  const a = Math.min(0.42, Math.abs(d) * 0.42);
+  return d >= 0 ? { r:255, g:172, b:96, a: a } : { r:120, g:186, b:255, a: a };
+}
+
+function renderFrame(ctx, w, h, crop, evOverride){
+  let gain = exposureGain();
+  if (typeof evOverride === 'number') gain = clamp(gain * Math.pow(2, evOverride), 0.05, 8);
+  ctx.save();
+  ctx.clearRect(0, 0, w, h);
+  ctx.filter = 'brightness(' + gain.toFixed(3) + ') contrast(' + state.contrast + ') saturate(' + state.sat + ')';
+  if (state.mirror && state.facing === 'user') { ctx.translate(w, 0); ctx.scale(-1, 1); }
+  try {
+    ctx.drawImage(state.video, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, w, h);
+  } catch (e) { /* video not ready */ }
+  ctx.restore();
+
+  const t = wbTint();
+  if (t.a > 0.002) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'overlay';
+    ctx.fillStyle = 'rgba(' + t.r + ',' + t.g + ',' + t.b + ',' + t.a.toFixed(3) + ')';
+    ctx.fillRect(0, 0, w, h);
+    ctx.restore();
+  }
+}
+
+function drawPreview(){
+  if (!state.video || state.video.readyState < 2 || !state.video.videoWidth) return;
+  const crop = cropRect(state.video.videoWidth, state.video.videoHeight, aspectValue(state.aspect));
+  renderFrame(vctx, vf.width, vf.height, crop);
+}
+
+const histCv = $('#hist');
+const hctx = histCv.getContext('2d');
+
+function drawHistogram(){
+  if (!state.hist || !state.video || state.video.readyState < 2) return;
+  try { sctx.drawImage(state.video, 0, 0, sample.width, sample.height); } catch(e) { return; }
+  const data = sctx.getImageData(0, 0, sample.width, sample.height).data;
+  const L = new Array(64).fill(0), R = new Array(64).fill(0), G = new Array(64).fill(0), B = new Array(64).fill(0);
+  for (let i = 0; i < data.length; i += 4){
+    const r = data[i], g = data[i+1], b = data[i+2];
+    const lum = (0.2126*r + 0.7152*g + 0.0722*b) | 0;
+    L[(lum * 63 / 255) | 0]++;
+    R[(r * 63 / 255) | 0]++; G[(g * 63 / 255) | 0]++; B[(b * 63 / 255) | 0]++;
+  }
+  const W = histCv.width, H = histCv.height;
+  hctx.clearRect(0, 0, W, H);
+  const maxL = Math.max.apply(null, L) || 1;
+  hctx.fillStyle = 'rgba(255,255,255,.20)';
+  const bw = W / 64;
+  for (let i = 0; i < 64; i++){
+    const bh = (L[i] / maxL) * (H - 2);
+    hctx.fillRect(i * bw, H - bh, Math.max(1, bw - 0.6), bh);
+  }
+  const drawChannel = (arr, col) => {
+    const m = Math.max.apply(null, arr) || 1;
+    hctx.beginPath();
+    for (let i = 0; i < 64; i++){
+      const x = i * bw + bw / 2;
+      const y = H - (arr[i] / m) * (H - 4) - 1;
+      i ? hctx.lineTo(x, y) : hctx.moveTo(x, y);
+    }
+    hctx.strokeStyle = col; hctx.lineWidth = 1.4; hctx.stroke();
+  };
+  drawChannel(R, 'rgba(255,90,90,.75)');
+  drawChannel(G, 'rgba(90,255,140,.75)');
+  drawChannel(B, 'rgba(110,160,255,.85)');
+  // clipping markers
+  hctx.fillStyle = 'rgba(255,176,0,.9)';
+  if (L[63] > maxL * 0.02) hctx.fillRect(W - 3, 0, 3, 8);
+  if (L[0]  > maxL * 0.02) hctx.fillRect(0, 0, 3, 8);
+}
+
+let raf = 0, frameNo = 0;
+function loop(ts){
+  raf = requestAnimationFrame(loop);
+  drawPreview();
+  frameNo++;
+  if (frameNo % 3 === 0) drawHistogram();
+  if (state.recording && state.recCtx && ts - state.lastDraw > 33){
+    state.lastDraw = ts;
+    renderFrame(state.recCtx, state.recCanvas.width, state.recCanvas.height, state.recCrop);
+  }
+}
+
+function layout(){
+  const stage = $('#stage');
+  const r = stage.getBoundingClientRect();
+  const a = aspectValue(state.aspect);
+  let w = r.width, h = w / a;
+  if (h > r.height) { h = r.height; w = h * a; }
+  w = Math.max(80, Math.floor(w)); h = Math.max(60, Math.floor(h));
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const frame = $('#frame');
+  frame.style.width = w + 'px';
+  frame.style.height = h + 'px';
+  vf.style.width = w + 'px';
+  vf.style.height = h + 'px';
+  vf.width = Math.round(w * dpr);
+  vf.height = Math.round(h * dpr);
+  const hs = clamp(w * 0.30, 96, 150);
+  histCv.style.width = hs + 'px';
+  histCv.style.height = Math.round(hs * 0.5) + 'px';
+}
+
+/* ---------------- capture ---------------- */
+
+function flash(){
+  const f = $('#flash');
+  f.classList.remove('go');
+  void f.offsetWidth;
+  f.classList.add('go');
+}
+
+function drawStamp(ctx, w, h){
+  const d = new Date();
+  const t = d.toLocaleString('en-IN', { day:'2-digit', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit' });
+  const pad = Math.max(12, w * 0.022);
+  const fs = Math.max(13, w * 0.021);
+  const txt = 'PROSHOT WEB · ' + t;
+  ctx.save();
+  ctx.font = '600 ' + fs + 'px ui-monospace, monospace';
+  ctx.textBaseline = 'middle';
+  const tw = ctx.measureText(txt).width;
+  ctx.fillStyle = 'rgba(0,0,0,.55)';
+  ctx.fillRect(w - tw - pad * 2.1, h - fs * 2.8, tw + pad * 1.4, fs * 1.9);
+  ctx.fillStyle = '#ffb000';
+  ctx.fillText(txt, w - tw - pad * 1.4, h - fs * 1.85);
+  ctx.restore();
+}
+
+async function capture(opts){
+  opts = opts || {};
+  if (!state.stream || state.busy) return;
+  if (!state.video.videoWidth) return;
+  state.busy = true;
+  try {
+    const vw = state.video.videoWidth, vh = state.video.videoHeight;
+    const a = aspectValue(state.aspect);
+    const crop = cropRect(vw, vh, a);
+    const outW = Math.min(Math.round(crop.sw), 4032);
+    const outH = Math.round(outW / a);
+    const c = document.createElement('canvas');
+    c.width = outW; c.height = outH;
+    const ctx = c.getContext('2d');
+    renderFrame(ctx, outW, outH, crop, opts.ev);
+    if (state.timestamp) drawStamp(ctx, outW, outH);
+    const blob = await new Promise(res => c.toBlob(res, 'image/jpeg', state.quality));
+    if (blob) addShot(blob, outW, outH, 'image');
+  } finally {
+    state.busy = false;
+  }
+}
+
+function addShot(blob, w, h, type, poster){
+  const url = URL.createObjectURL(blob);
+  state.shots.unshift({ id: Date.now() + Math.random(), url: url, blob: blob, w: w, h: h, type: type, poster: poster || null, at: new Date() });
+  while (state.shots.length > 40){
+    const s = state.shots.pop();
+    URL.revokeObjectURL(s.url);
+  }
+  updateGalleryBtn();
+  flash();
+  click();
+}
+
+function updateGalleryBtn(){
+  const btn = $('#galleryBtn'), img = $('#thumb'), cnt = $('#shotCount');
+  if (state.shots.length){
+    const s = state.shots[0];
+    const src = s.poster || (s.type === 'video' ? null : s.url);
+    if (src){ img.src = src; img.classList.add('on'); }
+    else img.classList.remove('on');
+    cnt.textContent = state.shots.length;
+    cnt.classList.add('on');
+  } else {
+    img.classList.remove('on');
+    cnt.classList.remove('on');
+  }
+}
+
+/* ---------------- timer / burst / bracket ---------------- */
+
+function beep(freq, dur, vol){
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    if (!beep.ctx) beep.ctx = new AC();
+    const ctx = beep.ctx;
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.frequency.value = freq || 880;
+    o.type = 'sine';
+    g.gain.value = vol == null ? 0.05 : vol;
+    o.connect(g); g.connect(ctx.destination);
+    o.start();
+    g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + (dur || 0.08));
+    o.stop(ctx.currentTime + (dur || 0.08) + 0.02);
+  } catch(e) {}
+}
+const click = () => beep(1400, 0.04, 0.035);
+
+function countdown(sec){
+  return new Promise(resolve => {
+    const el = $('#countdown');
+    let n = sec;
+    el.textContent = n;
+    el.classList.add('on');
+    beep(660, 0.07, 0.05);
+    const iv = setInterval(() => {
+      n--;
+      if (n <= 0){
+        clearInterval(iv);
+        el.textContent = '';
+        el.classList.remove('on');
+        resolve();
+      } else {
+        el.textContent = n;
+        beep(660, 0.07, 0.05);
+      }
+    }, 1000);
+  });
+}
+
+async function shutterPressed(){
+  if (!state.stream){ showErr(state.lastErr || 'other', 'No camera stream.'); return; }
+  if (state.mode === 'video'){ state.recording ? stopRecording() : startRecording(); return; }
+  if (state.busy) return;
+
+  if (state.mode === 'timer'){
+    await countdown(state.timer);
+    await capture();
+    return;
+  }
+  if (state.mode === 'burst'){
+    for (let i = 0; i < 8; i++){
+      await capture();
+      await sleep(110);
+    }
+    toast('Burst: 8 frames');
+    return;
+  }
+  if (state.mode === 'bracket'){
+    for (const ev of [-1, 0, 1]){
+      await capture({ ev: ev });
+      await sleep(160);
+    }
+    toast('AEB: −1 / 0 / +1 EV');
+    return;
+  }
+  await capture();
+}
+
+/* ---------------- video ---------------- */
+
+async function startRecording(){
+  if (!state.stream) return;
+  const a = aspectValue(state.aspect);
+  const crop = cropRect(state.video.videoWidth, state.video.videoHeight, a);
+  const outW = Math.min(1920, Math.round(crop.sw));
+  const outH = Math.round(outW / a);
+  const c = document.createElement('canvas');
+  c.width = outW; c.height = outH;
+  state.recCanvas = c;
+  state.recCtx = c.getContext('2d');
+  state.recCrop = crop;
+  renderFrame(state.recCtx, outW, outH, crop);
+
+  const vStream = c.captureStream(30);
+  const tracks = vStream.getVideoTracks();
+
+  if (state.audio){
+    try {
+      const mic = await navigator.mediaDevices.getUserMedia({ audio: true });
+      mic.getAudioTracks().forEach(t => tracks.push(t));
+      state.micStream = mic;
+    } catch (e) { toast('Microphone unavailable — recording silent'); }
+  }
+
+  const mixed = new MediaStream(tracks);
+  const types = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4'];
+  const mt = types.find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t));
+  if (!mt){ toast('Video recording is not supported in this browser'); return; }
+
+  state.recChunks = [];
+  try {
+    state.recorder = new MediaRecorder(mixed, { mimeType: mt, videoBitsPerSecond: 8000000 });
+  } catch (e) {
+    toast('Could not start the recorder: ' + e.message);
+    return;
+  }
+  state.recorder.ondataavailable = e => { if (e.data && e.data.size) state.recChunks.push(e.data); };
+  state.recorder.onstop = () => {
+    const blob = new Blob(state.recChunks, { type: mt.split(';')[0] });
+    state.recChunks = [];
+    if (blob.size) addShot(blob, outW, outH, 'video', state.recPoster);
+    state.recPoster = null;
+    if (state.micStream){ state.micStream.getTracks().forEach(t => t.stop()); state.micStream = null; }
+  };
+  state.recorder.start(250);
+  state.recording = true;
+  state.recT0 = Date.now();
+  $('#shutter').classList.add('rec');
+  $('#recBadge').classList.add('on');
+  state.recTimer = setInterval(() => {
+    const s = Math.floor((Date.now() - state.recT0) / 1000);
+    $('#recBadge span').textContent = String(Math.floor(s/60)).padStart(2,'0') + ':' + String(s%60).padStart(2,'0');
+  }, 250);
+  toast('Recording…');
+}
+
+function stopRecording(){
+  if (!state.recorder) return;
+  try { state.recPoster = state.recCanvas ? state.recCanvas.toDataURL('image/jpeg', 0.7) : null; } catch(e) { state.recPoster = null; }
+  clearInterval(state.recTimer);
+  try { state.recorder.stop(); } catch(e) {}
+  state.recorder = null;
+  state.recording = false;
+  state.recCanvas = null; state.recCtx = null;
+  $('#shutter').classList.remove('rec');
+  $('#recBadge').classList.remove('on');
+}
+
+/* ---------------- tray / params ---------------- */
+
+function chipVal(key){
+  switch(key){
+    case 'iso': return state.isoAuto ? 'AUTO' : String(state.iso);
+    case 'shutter': return state.shutterAuto ? 'AUTO' : fmtShutter(state.shutter);
+    case 'wb': return state.wbAuto ? 'AUTO' : fmtWb(state.wb);
+    case 'focus': return state.focusAuto ? 'AUTO' : (state.focus >= 0.999 ? '∞' : state.focus.toFixed(2));
+    case 'ev': return fmtEv(state.ev);
+    case 'zoom': return state.zoom.toFixed(1) + 'x';
+  }
+  return '';
+}
+
+function isAuto(key){
+  if (key === 'iso') return state.isoAuto;
+  if (key === 'shutter') return state.shutterAuto;
+  if (key === 'wb') return state.wbAuto;
+  if (key === 'focus') return state.focusAuto;
+  return false;
+}
+
+function updateChips(){
+  Object.keys(PARAMS).forEach(k => {
+    const el = $('#v-' + k);
+    if (el) el.textContent = chipVal(k);
+    const chip = $('.chip[data-p="' + k + '"]');
+    if (!chip) return;
+    const hw = state.hw[PARAMS[k].hwKey];
+    chip.classList.toggle('on', state.open === k);
+    chip.classList.toggle('auto', k !== 'ev' && k !== 'zoom' && isAuto(k));
+    chip.style.opacity = hw ? '1' : '.78';
+  });
+  refreshHardwareUI();
+}
+
+function openTray(key, force){
+  if (!force && state.open === key){ closeTray(); return; }
+  const p = PARAMS[key];
+  state.open = key;
+  $('#trayName').textContent = p.name;
+  $('#tray').classList.add('open');
+  const r = $('#trayRange');
+  if (p.steps){
+    r.min = 0; r.max = p.steps.length - 1; r.step = 1;
+    const idx = p.steps.indexOf(state[key]);
+    r.value = idx >= 0 ? idx : 0;
+    $('#scaleA').textContent = p.fmt ? p.fmt(p.steps[0]) : String(p.steps[0]);
+    $('#scaleB').textContent = p.fmt ? p.fmt(p.steps[p.steps.length-1]) : String(p.steps[p.steps.length-1]);
+  } else {
+    r.min = p.min; r.max = p.max; r.step = p.step; r.value = state[key];
+    $('#scaleA').textContent = p.fmt ? p.fmt(p.min) : String(p.min);
+    $('#scaleB').textContent = p.fmt ? p.fmt(p.max) : String(p.max);
+  }
+  const autoBtn = $('#trayAuto');
+  autoBtn.style.display = (key === 'iso' || key === 'shutter' || key === 'wb' || key === 'focus') ? '' : 'none';
+  autoBtn.classList.toggle('on', isAuto(key));
+  syncTray();
+  updateChips();
+  requestAnimationFrame(layout);
+}
+
+function closeTray(){
+  state.open = null;
+  $('#tray').classList.remove('open');
+  updateChips();
+  requestAnimationFrame(layout);
+}
+
+function syncTray(){
+  const key = state.open;
+  if (!key) return;
+  const p = PARAMS[key];
+  const r = $('#trayRange');
+  const auto = isAuto(key);
+  const valEl = $('#trayVal');
+  if (p.steps){
+    valEl.textContent = auto ? 'AUTO' : (p.fmt ? p.fmt(state[key]) : String(state[key]));
+  } else {
+    valEl.textContent = p.fmt ? p.fmt(state[key]) : String(state[key]);
+  }
+  valEl.style.color = auto ? '#8a8a92' : '';
+  const pct = ((r.value - r.min) / (r.max - r.min || 1)) * 100;
+  r.style.setProperty('--fill', pct + '%');
+  $('#trayAuto').classList.toggle('on', auto);
+}
+
+function onRange(e){
+  const key = state.open;
+  if (!key) return;
+  const p = PARAMS[key];
+  const raw = parseFloat(e.target.value);
+  if (p.steps){
+    setValue(key, p.steps[clamp(Math.round(raw), 0, p.steps.length-1)]);
+  } else {
+    setValue(key, raw);
+  }
+  syncTray();
+  updateChips();
+}
+
+function setValue(key, v){
+  if (key === 'iso'){ state.iso = v; state.isoAuto = false; }
+  else if (key === 'shutter'){ state.shutter = v; state.shutterAuto = false; }
+  else if (key === 'wb'){ state.wb = v; state.wbAuto = false; }
+  else if (key === 'focus'){ state.focus = v; state.focusAuto = false; }
+  else if (key === 'ev'){ state.ev = v; }
+  else if (key === 'zoom'){ state.zoom = v; }
+  applySoon();
+}
+
+function toggleAuto(){
+  const key = state.open;
+  if (!key) return;
+  let turnedOn = false;
+  if (key === 'iso'){ state.isoAuto = !state.isoAuto; turnedOn = state.isoAuto; }
+  else if (key === 'shutter'){ state.shutterAuto = !state.shutterAuto; turnedOn = state.shutterAuto; }
+  else if (key === 'wb'){ state.wbAuto = !state.wbAuto; turnedOn = state.wbAuto; }
+  else if (key === 'focus'){ state.focusAuto = !state.focusAuto; turnedOn = state.focusAuto; }
+  if (turnedOn) resetHardware(key);
+  if (state.open){ const p = PARAMS[state.open]; const r = $('#trayRange');
+    if (p.steps){ r.value = Math.max(0, p.steps.indexOf(state[state.open])); }
+    else { r.value = state[state.open]; } }
+  syncTray();
+  updateChips();
+  applyAll();
+}
+
+/* ---------------- focus / zoom gestures ---------------- */
+
+function showFocusRing(x, y){
+  const ring = $('#focusRing');
+  const fr = $('#frame').getBoundingClientRect();
+  ring.style.left = (x - fr.left) + 'px';
+  ring.style.top = (y - fr.top) + 'px';
+  ring.classList.add('on');
+  clearTimeout(showFocusRing.t);
+  showFocusRing.t = setTimeout(() => ring.classList.remove('on'), 1600);
+}
+
+async function focusAt(clientX, clientY){
+  const fr = $('#frame').getBoundingClientRect();
+  const nx = clamp((clientX - fr.left) / fr.width, 0, 1);
+  const ny = clamp((clientY - fr.top) / fr.height, 0, 1);
+  showFocusRing(clientX, clientY);
+  if (!state.track) return;
+  try {
+    await state.track.applyConstraints({ advanced: [
+      { pointsOfInterest: [{ x: nx, y: ny }], focusMode: 'single-shot' }
+    ]});
+  } catch (e) { /* not supported — ring is visual only */ }
+  if (state.hw.focus && !state.focusAuto){ tryConstraint({ focusDistance: state.focus }); }
+}
+
+const pointers = new Map();
+let pinchStart = 0, pinchZoom0 = 1, downPt = null, movedFar = false;
+const stageEl = $('#stage');
+
+stageEl.addEventListener('pointerdown', e => {
+  if (e.target.closest('button')) return;
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pointers.size === 1){ downPt = { x: e.clientX, y: e.clientY }; movedFar = false; }
+  if (pointers.size === 2){
+    movedFar = true;
+    const p = Array.from(pointers.values());
+    pinchStart = Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y);
+    pinchZoom0 = state.zoom;
+  }
+});
+stageEl.addEventListener('pointermove', e => {
+  if (!pointers.has(e.pointerId)) return;
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (downPt && Math.hypot(e.clientX - downPt.x, e.clientY - downPt.y) > 10) movedFar = true;
+  if (pointers.size === 2 && pinchStart > 0){
+    const p = Array.from(pointers.values());
+    const d = Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y);
+    const z = clamp(pinchZoom0 * (d / pinchStart), 1, PARAMS.zoom.max);
+    state.zoom = Math.round(z * 10) / 10;
+    if (state.open === 'zoom'){ const r = $('#trayRange'); r.value = state.zoom; syncTray(); }
+    updateChips();
+    applySoon();
+  }
+});
+stageEl.addEventListener('pointerup', e => {
+  const had = pointers.delete(e.pointerId);
+  if (pointers.size < 2) pinchStart = 0;
+  if (had && pointers.size === 0){
+    if (!movedFar) focusAt(e.clientX, e.clientY);
+    downPt = null;
+  }
+});
+stageEl.addEventListener('pointercancel', e => { pointers.delete(e.pointerId); pinchStart = 0; downPt = null; });
+$('#stage').addEventListener('wheel', e => {
+  e.preventDefault();
+  const z = clamp(state.zoom - e.deltaY * 0.002, 1, PARAMS.zoom.max);
+  state.zoom = Math.round(z * 10) / 10;
+  if (state.open === 'zoom'){ const r = $('#trayRange'); r.value = state.zoom; syncTray(); }
+  updateChips(); applySoon();
+}, { passive: false });
+
+/* ---------------- gallery / lightbox ---------------- */
+
+function openLightbox(idx){
+  const s = state.shots[idx];
+  if (!s) return;
+  const body = $('#lbBody');
+  body.innerHTML = '';
+  let node;
+  if (s.type === 'video'){
+    node = document.createElement('video');
+    node.src = s.url; node.controls = true; node.autoplay = true; node.loop = true; node.playsInline = true;
+  } else {
+    node = document.createElement('img');
+    node.src = s.url;
+  }
+  body.appendChild(node);
+  $('#lbMeta').textContent = (s.type === 'video' ? 'VIDEO ' : 'JPEG ') + s.w + '×' + s.h +
+    ' · ' + (s.blob.size/1048576).toFixed(2) + ' MB';
+  const save = $('#lbSave');
+  save.href = s.url;
+  save.download = 'proshot-' + (s.at ? s.at.toISOString().replace(/[:.]/g,'-').slice(0,19) : Date.now()) + (s.type === 'video' ? '.webm' : '.jpg');
+  $('#lbDelete').onclick = () => {
+    URL.revokeObjectURL(s.url);
+    state.shots.splice(idx, 1);
+    updateGalleryBtn();
+    closeLightbox();
+    toast('Deleted');
+  };
+  $('#lightbox').classList.add('open');
+  $('#lightbox').dataset.idx = idx;
+}
+function closeLightbox(){
+  $('#lightbox').classList.remove('open');
+  $('#lbBody').innerHTML = '';
+}
+
+/* ---------------- settings ---------------- */
+
+function toast(msg){
+  const t = $('#toast');
+  t.textContent = msg;
+  t.classList.add('on');
+  clearTimeout(toast.t);
+  toast.t = setTimeout(() => t.classList.remove('on'), 1800);
+}
+
+function applyGrid(){
+  const g = $('#grid');
+  g.className = state.grid === 'off' ? '' : state.grid;
+}
+function applyHist(){ histCv.classList.toggle('off', !state.hist); }
+
+/* ---------------- level ---------------- */
+
+function initLevel(){
+  const el = $('#level');
+  window.addEventListener('deviceorientation', e => {
+    if (!state.level || e.gamma == null) { el.classList.remove('on'); return; }
+    el.classList.add('on');
+    el.style.transform = 'translate(-50%,-50%) rotate(' + clamp(-e.gamma, -20, 20) + 'deg)';
+    el.classList.toggle('lock', Math.abs(e.gamma) < 1.5);
+  }, true);
+}
+
+async function enableLevel(on){
+  state.level = on;
+  if (!on){ $('#level').classList.remove('on'); return; }
+  if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function'){
+    try {
+      const res = await DeviceOrientationEvent.requestPermission();
+      if (res !== 'granted'){ state.level = false; toast('Motion permission denied'); }
+    } catch(e){ state.level = false; toast('Motion permission unavailable'); }
+  }
+}
+
+/* ---------------- wiring ---------------- */
+
+function setMode(m){
+  state.mode = m;
+  $$('#modes button').forEach(b => b.classList.toggle('on', b.dataset.mode === m));
+  refreshHardwareUI();
+  if (m === 'video') toast('Video mode — press shutter to record');
+  if (m === 'timer') toast('Timer mode — ' + state.timer + 's');
+  if (m === 'burst') toast('Burst mode — 8 frames');
+  if (m === 'bracket') toast('AEB — 3 frames at −1 / 0 / +1 EV');
+}
+
+function bind(){
+  $$('#modes button').forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
+
+  $('#shutter').addEventListener('click', shutterPressed);
+
+  $('#flipBtn').addEventListener('click', async () => {
+    const next = state.facing === 'environment' ? 'user' : 'environment';
+    state.mirror = (next === 'user') ? true : false;
+    $$('[data-sw="mirror"]').forEach(s => s.classList.toggle('on', state.mirror));
+    await startCamera(next);
+  });
+
+  $('#btnGrid').addEventListener('click', () => {
+    const order = ['thirds','golden','off'];
+    state.grid = order[(order.indexOf(state.grid) + 1) % order.length];
+    applyGrid();
+    $$('[data-seg="grid"] button').forEach(b => b.classList.toggle('on', b.dataset.v === state.grid));
+  });
+
+  $('#btnTorch').addEventListener('click', async () => {
+    if (!state.hw.torch){ toast('Torch not available on this camera'); return; }
+    state.torch = !state.torch;
+    await applyAll();
+  });
+
+  $('#btnSettings').addEventListener('click', () => $('#sheet').classList.add('open'));
+  $('#sheetClose').addEventListener('click', () => $('#sheet').classList.remove('open'));
+  $('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet') $('#sheet').classList.remove('open'); });
+
+  $$('.chip').forEach(c => c.addEventListener('click', () => openTray(c.dataset.p)));
+  $('#trayRange').addEventListener('input', onRange);
+  $('#trayAuto').addEventListener('click', toggleAuto);
+
+  $('#galleryBtn').addEventListener('click', () => {
+    if (!state.shots.length){ toast('No photos yet'); return; }
+    openLightbox(0);
+  });
+
+  $('#errRetry').addEventListener('click', () => { hideErr(); startCamera(state.facing); });
+  $('#errReload').addEventListener('click', () => location.reload());
+  $('#btnPermHelp').addEventListener('click', () => { $('#sheet').classList.remove('open'); showErr('help'); });
+  $('#lbClose').addEventListener('click', closeLightbox);
+
+  $$('[data-seg]').forEach(seg => {
+    seg.addEventListener('click', e => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      const kind = seg.dataset.seg;
+      $$('button', seg).forEach(x => x.classList.toggle('on', x === b));
+      if (kind === 'aspect'){ state.aspect = b.dataset.v; layout(); refreshHardwareUI(); }
+      if (kind === 'grid'){ state.grid = b.dataset.v; applyGrid(); }
+    });
+  });
+
+  $$('[data-sw]').forEach(sw => {
+    sw.addEventListener('click', async () => {
+      const key = sw.dataset.sw;
+      const on = !sw.classList.contains('on');
+      sw.classList.toggle('on', on);
+      if (key === 'hist'){ state.hist = on; applyHist(); }
+      if (key === 'mirror'){ state.mirror = on; }
+      if (key === 'timestamp'){ state.timestamp = on; }
+      if (key === 'audio'){ state.audio = on; }
+      if (key === 'level'){ await enableLevel(on); }
+    });
+  });
+
+  $('#camSelect').addEventListener('change', async e => {
+    const id = e.target.value;
+    if (id) await startCamera(state.facing, id);
+  });
+
+  $('#qRange').addEventListener('input', e => {
+    state.quality = parseFloat(e.target.value);
+    $('#qInfo').textContent = Math.round(state.quality * 100) + '%';
+  });
+
+  window.addEventListener('resize', layout);
+  window.addEventListener('orientationchange', () => setTimeout(layout, 250));
+
+  document.addEventListener('keydown', e => {
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+    const k = e.key.toLowerCase();
+    if (k === ' ' || k === 'enter'){ e.preventDefault(); shutterPressed(); }
+    else if (k === 'v') setMode('video');
+    else if (k === 'p') setMode('photo');
+    else if (k === 't') setMode('timer');
+    else if (k === 'b') setMode('burst');
+    else if (k === 'c') $('#flipBtn').click();
+    else if (k === 'g') $('#btnGrid').click();
+    else if (k === 'h'){ state.hist = !state.hist; applyHist(); $$('[data-sw="hist"]').forEach(s => s.classList.toggle('on', state.hist)); }
+    else if (k === 'l') $('#btnTorch').click();
+    else if (k === 'escape'){ closeLightbox(); $('#sheet').classList.remove('open'); closeTray(); }
+    else if ('123456'.includes(k)){
+      const map = ['iso','shutter','wb','focus','ev','zoom'];
+      openTray(map[parseInt(k,10) - 1]);
+    }
+  });
+}
+
+/* ---------------- boot ---------------- */
+
+function boot(){
+  state.video = document.createElement('video');
+  state.video.setAttribute('playsinline', '');
+  state.video.setAttribute('muted', '');
+  state.video.muted = true;
+  state.video.autoplay = true;
+  state.video.style.display = 'none';
+  document.body.appendChild(state.video);
+
+  bind();
+  applyGrid();
+  applyHist();
+  layout();
+  updateGalleryBtn();
+  updateChips();
+  initLevel();
+  updatePermState();
+  raf = requestAnimationFrame(loop);
+
+  startCamera(state.facing);
+
+  // keep the preview sized once the stream arrives
+  const iv = setInterval(() => { if (state.video && state.video.videoWidth){ layout(); clearInterval(iv); } }, 400);
+}
+
+document.addEventListener('DOMContentLoaded', boot);
+})();
+</script>
+</body>
+</html>
